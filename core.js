@@ -601,7 +601,7 @@ function newMatch(cfg) {
     phase: 'gameIntro', pt: 0, time: 0, pitch: null, swing: null, out: null, play: null, call: null, banner: null,
     events: [], over: false, winner: -1, maxInn: Math.min(12, cfg.innings + 3), prevKmh: 145,
     pitchSel: 'FB', aim: { x: 0, y: 0.78 }, cursor: { x: 0, y: 0.78 }, strong: false,
-    assist: null, aW: 0, meter: null, pcur: { x: 0, y: 0.78 }, aTgt: null, fb: null, abLog: [],
+    assist: null, aW: 0, meter: null, aTgt: null, fb: null, abLog: [],
     seq: 0, net: null, netQ: [], log: [], waiting: false, abOver: false,
   };
   M.assist = cfg.assist != null ? cfg.assist : M.D.assist;
@@ -680,28 +680,26 @@ function makePitch(M, type, aim, mq) {
   }
   return { type, name: PT.name, kmh, fx, fy, bx: PT.bx * hand * brk, by: PT.by * brk, rx: -0.5 * hand, ry: 1.85, T: RELEASE_Z / (kmh / 3.6) * M.D.slow, inZone: inZone(fx, fy), aim: { x: aim.x, y: aim.y }, mq: mq == null ? null : mq };
 }
-// 投球準度條：按下投球後，導引圈會飄移，玩家要把它拉回目標，時間到或再按一次就出手
-const METER_T = 1.05;
+// 投球準度圈：第一次按下鎖定位置，外圈會「縮小→放大」來回脈動；
+// 第二次按下時外圈越小（越貼近目標圈）越準、球越快越刁。時間到自動出手。
+const METER_CYCLES = 2;
 function meterDrift(M) {
   const p = effPitcher(M), fat = fatigue(fldSide(M));
-  return { r0: 0.07 + (100 - p.ctl) * 0.0016 + fat * 0.09, spd: (0.14 + (100 - p.ctl) * 0.0035 + fat * 0.3) * M.D.meterSpd };
+  // err：外圈最大時的偏差（公尺）；P：一個脈動週期（秒）
+  return { err: 0.07 + (100 - p.ctl) * 0.0016 + fat * 0.09, P: 1.1 / ((0.75 + (100 - p.ctl) * 0.006 + fat * 0.8) * M.D.meterSpd) };
 }
 function startMeter(M) {
-  const d = meterDrift(M), a = R() * Math.PI * 2;
-  M.pcur = { x: M.aim.x, y: M.aim.y };
-  M.meter = { t: 0, tgt: { x: M.aim.x, y: M.aim.y }, d: { x: Math.cos(a) * d.r0, y: Math.sin(a) * d.r0 }, v: { x: Math.cos(a + 1.6) * d.spd, y: Math.sin(a + 1.6) * d.spd }, spd: d.spd };
+  const d = meterDrift(M);
+  M.meter = { t: 0, tgt: { x: M.aim.x, y: M.aim.y }, a: R() * Math.PI * 2, err: d.err, P: d.P, T: d.P * METER_CYCLES };
 }
-const meterGuide = M => ({ x: M.pcur.x + M.meter.d.x, y: M.pcur.y + M.meter.d.y });
-function updateMeter(M, dt) {
-  const m = M.meter; m.t += dt;
-  // 隨機漂移（速度方向慢慢轉）
-  const ang = Math.atan2(m.v.y, m.v.x) + gauss() * 3.2 * dt, sp = m.spd * (1 + 0.6 * m.t);
-  m.v = { x: Math.cos(ang) * sp, y: Math.sin(ang) * sp };
-  m.d.x += m.v.x * dt; m.d.y += m.v.y * dt;
-}
+// 外圈大小 0（貼齊目標）~ 1（最大）
+const meterRing = m => Math.abs(Math.cos(Math.PI * m.t / m.P));
+const meterQ = s => clamp(1 - s / 0.8, 0, 1);
+function updateMeter(M, dt) { M.meter.t = Math.min(M.meter.t + dt, M.meter.T); }
 function meterResult(M) {
-  const g = meterGuide(M), t = M.meter.tgt, e = Math.hypot(g.x - t.x, g.y - t.y);
-  return { g: { x: clamp(g.x, -0.75, 0.75), y: clamp(g.y, 0.05, 1.6) }, mq: clamp(1 - e / 0.15, 0, 1), e };
+  const m = M.meter, sz = meterRing(m), e = sz * m.err, t = m.tgt;
+  const g = { x: t.x + Math.cos(m.a) * e, y: t.y + Math.sin(m.a) * e * 0.9 };
+  return { g: { x: clamp(g.x, -0.75, 0.75), y: clamp(g.y, 0.05, 1.6) }, mq: meterQ(sz), e };
 }
 
 // 打擊方判定這一球的結果（本機玩家或電腦）。回傳 out 物件：
@@ -759,7 +757,7 @@ function update(M, dt, inp) {
         if (!curPitcher(M).pitches.includes(M.pitchSel)) M.pitchSel = 'FB';
         if (M.meter) updateMeter(M, dt);
         if (inp.throw && M.pt > 0.25 && !M.meter) { startMeter(M); ev(M, 'meter'); }
-        else if (M.meter && ((inp.throw && M.meter.t > 0.15) || M.meter.t >= METER_T)) {
+        else if (M.meter && ((inp.throw && M.meter.t > 0.15) || M.meter.t >= M.meter.T)) {
           const r = meterResult(M);
           M.meter = null; M.lastMeter = { mq: r.mq, t: M.time };
           const pc = makePitch(M, M.pitchSel, r.g, r.mq);
@@ -1031,7 +1029,7 @@ function mvp(M, side) {
 // 給連線用：比對狀態
 function checksum(M) { return [M.inning, M.half, M.outs, M.balls, M.strikes, M.sides[0].R, M.sides[1].R, M.bases.map(b => b ? b.i : '-').join(''), M.sides[0].order, M.sides[1].order].join('|'); }
 
-const API = { STRAT_NAME, BASE_NAME, finishPlay, canSteal, stealRunners, TEAMS, ROSTERS, PITCHES, DIFF, ASSIST, effCursor, EGO_OF_DIFF, egoParams, egoRank, MOJO_NAME, batMojo, pitMojo, effBatter, effPitcher, meterGuide, meterDrift, METER_T, BASE, FPOS, FIELDERS, POS_NAME, ZONE, WIND, SWING_LAG, RELEASE_Z, fenceR, inZone, zoneDist, pitchPos, contactResult, resolvePlay, foulPath, ballAt, fielderAt, runnerAt, cpuChoosePitch, cpuSwing,
+const API = { STRAT_NAME, BASE_NAME, finishPlay, canSteal, stealRunners, TEAMS, ROSTERS, PITCHES, DIFF, ASSIST, effCursor, EGO_OF_DIFF, egoParams, egoRank, MOJO_NAME, batMojo, pitMojo, effBatter, effPitcher, meterRing, meterQ, meterDrift, BASE, FPOS, FIELDERS, POS_NAME, ZONE, WIND, SWING_LAG, RELEASE_Z, fenceR, inZone, zoneDist, pitchPos, contactResult, resolvePlay, foulPath, ballAt, fielderAt, runnerAt, cpuChoosePitch, cpuSwing,
   newMatch, update, makePitch, batSide, fldSide, curBatter, curPitcher, fatigue, batCtrl, pitCtrl, cursorRadii, mvp, checksum, setSeed, clamp, lerp, gauss, rand: () => R(), DEG };
 if (typeof module !== 'undefined' && module.exports) module.exports = API;
 else root.Core = API;

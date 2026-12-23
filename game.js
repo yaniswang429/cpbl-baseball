@@ -863,16 +863,19 @@ function drawAim(M, now) {
     ctx.beginPath(); ctx.moveTo(sx, sy); ctx.quadraticCurveTo(sx, (sy + y) / 2, x, y); ctx.stroke(); ctx.setLineDash([]);
   }
   if (M.meter) {
-    const g = C.meterGuide(M), gx = zx(g.x), gy = zy(g.y);
-    const e = Math.hypot(g.x - tgt.x, g.y - tgt.y), q = clamp(1 - e / 0.15, 0, 1);
-    const col = q > 0.8 ? '#4be38a' : q > 0.45 ? '#ffd23f' : '#ff6a4a';
-    ctx.strokeStyle = rgba(col, 0.5); ctx.lineWidth = 2; ctx.setLineDash([3, 4]); ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(gx, gy); ctx.stroke(); ctx.setLineDash([]);
-    ctx.fillStyle = rgba(col, 0.25); ctx.beginPath(); ctx.arc(gx, gy, 13, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = 'rgba(0,0,0,.5)'; ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(gx, gy, 13, 0, Math.PI * 2); ctx.stroke();
-    ctx.strokeStyle = col; ctx.lineWidth = 3.5; ctx.beginPath(); ctx.arc(gx, gy, 13, 0, Math.PI * 2); ctx.stroke();
-    // 剩餘時間環
-    const left = 1 - clamp(M.meter.t / C.METER_T, 0, 1);
-    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(gx, gy, 20, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * left); ctx.stroke();
+    const m = M.meter, sz = C.meterRing(m), q = C.meterQ(sz);
+    const col = q > 0.85 ? '#4be38a' : q > 0.45 ? '#ffd23f' : '#ff6a4a';
+    // 目標圈（要對準的大小）
+    ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(x, y, 15, 0, Math.PI * 2); ctx.stroke();
+    // 脈動外圈
+    const R = 15 + sz * 62;
+    ctx.fillStyle = rgba(col, 0.12); ctx.beginPath(); ctx.arc(x, y, R, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,.5)'; ctx.lineWidth = 7; ctx.beginPath(); ctx.arc(x, y, R, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = col; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(x, y, R, 0, Math.PI * 2); ctx.stroke();
+    if (q > 0.85) { ctx.strokeStyle = 'rgba(75,227,138,.5)'; ctx.lineWidth = 10; ctx.beginPath(); ctx.arc(x, y, R, 0, Math.PI * 2); ctx.stroke(); }
+    // 剩餘時間
+    const left = 1 - clamp(m.t / m.T, 0, 1);
+    ctx.strokeStyle = 'rgba(255,255,255,.8)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x, y, 84, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * left); ctx.stroke();
     // 準度條（右側）
     const bx0 = 690, by0 = 300, bh = 120;
     ctx.fillStyle = 'rgba(6,10,22,.75)'; rrect(bx0 - 6, by0 - 22, 34, bh + 30, 8); ctx.fill();
@@ -1267,8 +1270,8 @@ function drawHelp() {
     ['', '「自動瞄準」只要抓時機；每次揮棒後會告訴你早／晚和偏哪裡'],
     ['', '手機：在畫面上拖曳移動游標，按右下「揮棒」'],
     ['', '球比游標高 → 高飛球；球比游標低 → 滾地球；太早拉打、太晚推打'],
-    ['🎯 投球', '選球種、瞄準後點擊開始；綠色導引圈會飄走，把它拉回目標再點一下出手'],
-    ['', '越準球越快、變化越大；控球差或體力下降時導引圈飄得越快　🔥 氣勢越高能力越好'],
+    ['🎯 投球', '選球種、瞄準後點一下鎖定位置；外圈會縮小又放大，縮到最小時再點一下出手'],
+    ['', '外圈越小越準、球越快變化越大；控球差或體力下降時外圈跳得越快　🔥 氣勢越高能力越好'],
     ['👀 看球', '球的影子、球變大的速度可判斷遠近；打擊熱血 66 以下有黃色預告圈'],
     ['🧤 守備', '球被接到前點右下的壘包（或方向鍵 →一壘 ↑二壘 ←三壘 ↓本壘）選擇傳球'],
     ['🏃 跑壘', 'Q 切換跑壘策略（保守／一般／積極）　F 下令盜壘（投球前）'],
@@ -1535,8 +1538,8 @@ function gameControls(M, now) {
       txt(`${Math.round(p.velo * PT.spd)} km/h`, x + 32, y0 + i * 50 + 34, 11, '#bcd', 'left', { w: 700 });
     });
     if (ph === 'ready') {
-      if (App.touch) { roundBtn('throw', 872, 466, 56, M.meter ? '出手' : '投球', '#2a9a5a', { size: 24 }); hint(M.meter ? '拖曳把綠圈拉回目標，再按「出手」' : '拖曳畫面移動手套瞄準', 12); }
-      else hint(M.meter ? '移動滑鼠把綠色導引圈拉回目標，再點一下出手（越準球越快越刁）' : '滑鼠移動手套瞄準・點擊開始投球　數字鍵選球種', 13);
+      if (App.touch) { roundBtn('throw', 872, 466, 56, M.meter ? '出手' : '投球', '#2a9a5a', { size: 24 }); hint(M.meter ? '外圈縮到最小時按「出手」' : '拖曳畫面移動手套瞄準，再按「投球」', 12); }
+      else hint(M.meter ? '外圈縮到跟白圈一樣小時，再點一下出手（越小越準、球越快越刁）' : '滑鼠移動手套瞄準・點擊鎖定位置　數字鍵選球種', 13);
     }
   }
   if (!userBat && !userPitch) hint('電腦對戰中', 13);
@@ -1670,7 +1673,7 @@ const endPtr = e => {
   delete drags[e.pointerId];
 };
 cv.addEventListener('pointerup', endPtr); cv.addEventListener('pointercancel', endPtr);
-function ptrTarget(M) { return C.pitCtrl(M) === 'user' && C.batCtrl(M) !== 'user' ? (M.meter ? M.pcur : M.aim) : M.cursor; }
+function ptrTarget(M) { return C.pitCtrl(M) === 'user' && C.batCtrl(M) !== 'user' ? (M.meter ? { x: 0, y: 0 } : M.aim) : M.cursor; } // 準度圈進行中位置已鎖定，移動不影響
 function setPointer(M, p) {
   const z = fromZone(p.x, p.y);
   const tgt = ptrTarget(M);
