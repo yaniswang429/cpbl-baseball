@@ -1,0 +1,40 @@
+{
+  "rules": {
+    "scores": {
+      ".read": true,
+      ".indexOn": ["s"],
+      "$id": {
+        ".write": "!data.exists()",
+        ".validate": "newData.hasChildren(['n', 's', 'l', 'd'])",
+        "n": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 10" },
+        "s": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 9999999" },
+        "l": { ".validate": "newData.isString() && newData.val().length <= 5" },
+        "w": { ".validate": "newData.isNumber() && (newData.val() == 0 || newData.val() == 1)" },
+        "d": { ".validate": "newData.val() == now" },
+        "$other": { ".validate": false }
+      }
+    },
+    "cpbl": {
+      "$room": {
+        ".read": true,
+        ".write": "!data.exists() || !newData.exists() || data.child('meta/t').val() < now - 7200000",
+        ".validate": "$room.matches(/^[0-9]{4}$/)",
+        "meta": {
+          ".write": true,
+          ".validate": "newData.hasChildren(['h', 't'])"
+        },
+        "hb": {
+          "$who": { ".write": true, ".validate": "newData.isNumber() && ($who == 'h' || $who == 'g')" }
+        },
+        "m": {
+          "$id": {
+            ".write": "!data.exists()",
+            ".validate": "newData.hasChildren(['f', 'k', 'c', 'd']) && newData.child('d').isString() && newData.child('d').val().length < 20000"
+          }
+        },
+        "$other": { ".validate": false }
+      }
+    },
+    "$other": { ".read": false, ".write": false }
+  }
+}
