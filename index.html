@@ -6,6 +6,11 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#050b1f">
+<meta name="apple-mobile-web-app-title" content="中職棒球">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
 <title>中職熱血棒球 ⚾</title>
 <style>
   html, body { margin: 0; height: 100%; background: #03060f; overflow: hidden; touch-action: none; overscroll-behavior: none;
@@ -29,5 +34,10 @@
 <script src="core.js"></script>
 <script src="net.js"></script>
 <script src="game.js"></script>
+<script>
+  // 離線快取（PWA）：加到主畫面後沒網路也能玩單機對戰
+  if ('serviceWorker' in navigator && location.protocol !== 'file:')
+    window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
+</script>
 </body>
 </html>
